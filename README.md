@@ -11,7 +11,7 @@ No VPS? Use Tailscale, which Nah Center also supports.
 ## Requirements
 
 - A VPS with Debian 11 or later, or Ubuntu 22.04 or later, and a public IP. The smallest size is enough.
-- Ports 80 and 443 reachable from outside.
+- Port 443 reachable from outside.
 - A domain is optional. Without one, the plain IP works.
 
 ## Install
@@ -32,13 +32,16 @@ In Nah Center:
 
 ### If the VPS already runs a website
 
-The command leaves it alone. When something else uses port 80 or 443, it only installs Nah Link on `127.0.0.1:4875` and prints nginx and Caddy settings for you to add. Use a subdomain in that case, such as `link.example.com`.
+The command leaves it alone, including sites in Docker.
+
+- **The site only uses port 80:** Nah Link takes port 443 and there is nothing else to do.
+- **The site also uses port 443:** the command only installs Nah Link on `127.0.0.1:4875` and prints nginx and Caddy settings for you to add. Use a subdomain in that case, such as `link.example.com`.
 
 ### What it adds to the VPS
 
 - `/opt/nah-link` and a `nah-link` service that runs as its own user with no other rights.
 - Node.js from the Debian or Ubuntu repository, if it is missing.
-- Caddy from its official repository for https, if ports 80 and 443 are free. A plain IP uses a 6-day Let's Encrypt certificate that Caddy renews by itself.
+- Caddy from its official repository for https, if port 443 is free. A plain IP uses a 6-day Let's Encrypt certificate that Caddy renews by itself.
 
 ## Update, change the key, remove
 

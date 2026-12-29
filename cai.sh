@@ -5,7 +5,7 @@
 #   sudo bash cai.sh --new-key             đổi khóa nối, máy tính phải nối lại (cũng là --khoa-moi)
 #   sudo bash cai.sh --remove              gỡ Nah Link (cũng là --go)
 # Thêm --vi ở đầu thì in bằng tiếng Việt, không thì tiếng Anh.
-# Trang web nào đang chạy sẵn thì để yên: cổng 80 hay 443 đang có chương trình khác dùng thì chỉ in ra đoạn cần thêm vào đó, không tự sửa.
+# Trang web nào đang chạy sẵn thì để yên. Nó chỉ giữ cổng 80 thì Nah Link dùng riêng cổng 443; nó giữ cả 443 thì chỉ in ra đoạn cần thêm vào đó, không tự sửa.
 set -euo pipefail
 # bọc trong một hàm: tải chưa đủ file thì không chạy dòng nào, và lệnh con không đọc nhầm phần còn lại của script
 main() {
@@ -69,23 +69,31 @@ K=; if [ ! -f "$DATA/khoa.json" ] || [ -f "$APP/chua-in" ]; then : > "$APP/chua-
 systemctl daemon-reload; systemctl enable nah-link >/dev/null 2>&1; systemctl restart nah-link
 
 # 3. https
-ban=$(ss -ltnpH '( sport = :80 or sport = :443 )' | grep -o 'users:(("[^"]*' | cut -d'"' -f2 | sort -u | tr '\n' ' ' || true)
-if [ -z "$ban" ] || { cua_minh && [ "$ban" = "caddy " ]; }; then
+ai() { ss -ltnpH "sport = :$1" | grep -o 'users:(("[^"]*' | cut -d'"' -f2 | sort -u | tr '\n' ' ' || true; }      # chương trình đang giữ cổng này
+trong() { local b; b=$(ai "$1"); [ -z "$(ss -ltnH "sport = :$1")" ] || { cua_minh && [ "$b" = "caddy " ]; }; }
+if trong 443; then
+  CHI443=0; trong 80 || { CHI443=1; b80=$(ai 80); noi "Cổng 80 đang có ${b80% } dùng, để yên. Nah Link chỉ dùng cổng 443." "${b80% } already uses port 80 and stays as it is. Nah Link uses only port 443."; }
   if ! command -v caddy >/dev/null; then
     noi 'Cài Caddy để có https…' 'Installing Caddy for https…'; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl gpg debian-keyring debian-archive-keyring apt-transport-https >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl gpg ca-certificates >/dev/null
     curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
     curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list; chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+    # gói Caddy cài xong là tự chạy với file mẫu và giành cổng 80; khóa dịch vụ lại tới khi ghi xong cấu hình của mình
+    systemctl mask caddy >/dev/null 2>&1 || true; trap 'systemctl unmask caddy >/dev/null 2>&1 || true' EXIT
     apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq caddy >/dev/null
+    systemctl unmask caddy >/dev/null 2>&1 || true; trap - EXIT; systemctl daemon-reload
   elif [ -f "$CADDY" ] && ! cua_minh; then cp "$CADDY" "$CADDY.truoc-nah-link"; noi "Caddy có sẵn nhưng đang tắt. File cũ giữ ở $CADDY.truoc-nah-link" "Caddy was installed but not running. Its old file is kept at $CADDY.truoc-nah-link"; fi
   mkdir -p /etc/caddy
-  { noi "$MARK"; [ $IP = 0 ] || printf '{\n\tdefault_sni %s\n}\n' "$A"
-    printf '%s {\n' "$A"; [ $IP = 0 ] || printf '\ttls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}\n'
+  # CHI443: không mở cổng 80, xin chứng chỉ ngay trên cổng 443
+  { printf '%s\n' "$MARK"
+    if [ $IP = 1 ] || [ $CHI443 = 1 ]; then printf '{\n'; [ $IP = 0 ] || printf '\tdefault_sni %s\n' "$A"; [ $CHI443 = 0 ] || printf '\tauto_https disable_redirects\n'; printf '}\n'; fi
+    printf '%s {\n' "$A"
+    if [ $IP = 1 ] || [ $CHI443 = 1 ]; then printf '\ttls {\n\t\tissuer acme {\n'; [ $IP = 0 ] || printf '\t\t\tprofile shortlived\n'; [ $CHI443 = 0 ] || printf '\t\t\tdisable_http_challenge\n'; printf '\t\t}\n\t}\n'; fi
     printf '\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t}\n}\n' "$PORT"; } > "$CADDY.moi"
   caddy validate --adapter caddyfile --config "$CADDY.moi" >/dev/null 2>&1 || thoi "bản Caddy trên máy này không hiểu cấu hình, xem $CADDY.moi. Chứng chỉ cho IP cần Caddy mới, từ kho của caddyserver.com." "this version of Caddy does not accept the configuration, see $CADDY.moi. A certificate for an IP needs a recent Caddy, from the caddyserver.com repository."
   mv "$CADDY.moi" "$CADDY"; chmod 644 "$CADDY"; systemctl enable caddy >/dev/null 2>&1; systemctl restart caddy
-  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; noi 'Đã mở cổng 80 và 443 trong ufw.' 'Opened ports 80 and 443 in ufw.'; fi
+  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then [ $CHI443 = 1 ] || ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; noi 'Đã mở cổng cho https trong ufw.' 'Opened the https port in ufw.'; fi
 else
-  ban=${ban% }; noi "Cổng 80 hoặc 443 đang có $ban dùng nên giữ nguyên. Thêm một trong hai đoạn này vào đó:" "$ban already uses port 80 or 443, so nothing there was changed. Add one of these to it:"; noi ''
+  ban=$(ai 443); ban=${ban% }; noi "Cổng 443 đang có $ban dùng nên giữ nguyên. Thêm một trong hai đoạn này vào đó:" "$ban already uses port 443, so nothing there was changed. Add one of these to it:"; noi ''
   [ $IP = 0 ] || { noi 'Bạn đang dùng IP. Khi đã có trang web chạy sẵn thì nên dùng một tên miền phụ, dễ lấy chứng chỉ hơn nhiều.' 'You gave an IP. With a website already here, a subdomain is much easier to get a certificate for.'; noi ''; }
   cat <<U
   nginx:
@@ -105,7 +113,7 @@ else
 
 U
 fi
-noi 'Xong. Nhà cung cấp VPS có tường lửa riêng thì mở cổng 80 và 443 ở đó.' 'Done. If your VPS provider has its own firewall, open ports 80 and 443 there.'
+noi 'Xong. Nhà cung cấp VPS có tường lửa riêng thì mở cổng 443 ở đó, và cổng 80 nếu còn trống.' 'Done. If your VPS provider has its own firewall, open port 443 there, and port 80 if it is free.'
 if [ -n "$K" ]; then noi 'Mã nối, dán vào Nah Center (Xem trên điện thoại, VPS của tôi). Giữ kín như mật khẩu:' 'Your connection code, paste it into Nah Center (View on your phone, My VPS). Keep it secret like a password:'; noi ''; noi "  https://$A#$K"; rm -f "$APP/chua-in"; else noi 'Mã nối vẫn như cũ. Quên mất thì chạy lại với --new-key.' 'Your connection code has not changed. If you lost it, run this again with --new-key.'; fi
 }
 main "$@" </dev/null

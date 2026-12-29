@@ -11,7 +11,7 @@ Không có VPS thì dùng Tailscale, có sẵn trong Nah Center.
 ## Cần có
 
 - VPS chạy Debian 11 trở lên hoặc Ubuntu 22.04 trở lên, có IP công khai. Máy nhỏ nhất cũng đủ.
-- Cổng 80 và 443 mở được từ ngoài.
+- Cổng 443 mở được từ ngoài.
 - Tên miền thì có cũng được, không có thì dùng thẳng IP.
 
 ## Cài
@@ -32,13 +32,16 @@ Trong Nah Center:
 
 ### VPS đang chạy trang web khác
 
-Lệnh trên không đụng vào web đang chạy. Nếu cổng 80 hoặc 443 đang có chương trình khác dùng, nó chỉ cài Nah Link ở `127.0.0.1:4875` rồi in ra đoạn cấu hình nginx và Caddy để bạn tự thêm. Trường hợp này nên dùng một tên miền phụ, ví dụ `link.tenmien.com`.
+Lệnh trên không đụng vào web đang chạy, kể cả web trong Docker.
+
+- **Web chỉ dùng cổng 80:** Nah Link dùng riêng cổng 443, không cần làm gì thêm.
+- **Web dùng cả cổng 443:** lệnh chỉ cài Nah Link ở `127.0.0.1:4875` rồi in ra đoạn cấu hình nginx và Caddy để bạn tự thêm. Trường hợp này nên dùng một tên miền phụ, ví dụ `link.tenmien.com`.
 
 ### Nó thêm gì lên VPS
 
 - `/opt/nah-link` và dịch vụ `nah-link`, chạy bằng người dùng riêng không có quyền gì khác.
 - Node.js từ kho của Debian hay Ubuntu, nếu chưa có.
-- Caddy từ kho chính thức của nó để có https, nếu cổng 80 và 443 còn trống. Địa chỉ IP dùng chứng chỉ 6 ngày của Let's Encrypt, Caddy tự gia hạn.
+- Caddy từ kho chính thức của nó để có https, nếu cổng 443 còn trống. Địa chỉ IP dùng chứng chỉ 6 ngày của Let's Encrypt, Caddy tự gia hạn.
 
 ## Cập nhật, đổi khóa, gỡ
 
