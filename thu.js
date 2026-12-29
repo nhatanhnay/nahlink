@@ -1,0 +1,23 @@
+'use strict';
+// node thu.js: chạy thử link.js trên máy này, không cần VPS hay https
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn, execFileSync } = require('child_process');
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'nah-link-')), PORT = 20000 + Math.floor(Math.random() * 20000), env = Object.assign({}, process.env, { PORT: String(PORT), NAH_LINK_DATA: DATA, NAH_LINK_WAIT: '700' }), W = ms => new Promise(r => setTimeout(r, ms));
+const KEY = execFileSync(process.execPath, [path.join(__dirname, 'link.js'), '--khoa-moi'], { env }).toString().trim(); let out = '', bad = 0;
+const go = (url, { data, key, room, type = 'application/json' } = {}) => new Promise((yes, no) => { const q = http.request({ host: '127.0.0.1', port: PORT, path: url, method: data === undefined ? 'GET' : 'POST', headers: Object.assign({ 'content-type': type }, key && { authorization: 'Bearer ' + key }, room && { 'x-room': room }) }, r => { let b = ''; r.on('data', d => { b += d; }); r.on('end', () => yes({ s: r.statusCode, b })); }); q.on('error', no); q.end(data === undefined ? undefined : typeof data === 'string' ? data : JSON.stringify(data)); });
+const listen = (room, on) => new Promise((yes, no) => { const q = http.get({ host: '127.0.0.1', port: PORT, path: '/pc/nghe', agent: false, headers: { authorization: 'Bearer ' + KEY, 'x-room': room } }, r => { let b = ''; r.on('data', d => { b += d; for (let i; (i = b.indexOf('\n')) >= 0;) { const l = b.slice(0, i); b = b.slice(i + 1); if (l) { const m = JSON.parse(l); if (m.nahLink) yes(q); else on(m); } } }); r.on('error', () => {}); }); q.on('error', no); });
+const thu = async (n, f) => { try { await f(); console.log('ok  ', n); } catch (e) { bad++; console.log('FAIL', n, e.message.split('\n')[0]); } };
+(async () => {
+  const p = spawn(process.execPath, [path.join(__dirname, 'link.js')], { env }); for (const s of [p.stdout, p.stderr]) s.on('data', d => { out += d; }); for (let i = 0; i < 50 && !out; i++) await W(100);
+  await thu('khóa chỉ lưu dấu băm', async () => assert.ok(!fs.readFileSync(path.join(DATA, 'khoa.json'), 'utf8').includes(KEY)));
+  await thu('thiếu khóa hay sai khóa thì không vào được', async () => { for (const u of ['/pc/nghe', '/pc/trang', '/pc/dap']) for (const key of [undefined, 'a'.repeat(48)]) assert.strictEqual((await go(u, { key, room: 'phong0001', data: u === '/pc/nghe' ? undefined : {} })).s, 401); });
+  await thu('chưa có máy tính nào nối: báo đang tắt', async () => assert.strictEqual((await go('/may', { data: { r: 'phong0001', m: 'x' } })).s, 503));
+  const got = [], q = await listen('phong0001', m => { got.push(m.m); if (m.m !== 'im') go('/pc/dap', { key: KEY, room: 'phong0001', data: { i: m.i, m: 've ' + m.m } }); });
+  await thu('chuyển tin đi và về, đúng người hỏi', async () => { const l = await Promise.all(['a', 'b', 'c'].map(m => go('/may', { data: { r: 'phong0001', m } }))); assert.deepStrictEqual(l.map(x => JSON.parse(x.b).m), ['ve a', 've b', 've c']); });
+  await thu('chưa biết phòng mà chỉ có một máy tính: vẫn tới', async () => assert.strictEqual((await go('/may', { data: { r: '', m: 'd' } })).s, 200));
+  await thu('máy tính không trả lời thì thôi đợi', async () => assert.strictEqual((await go('/may', { data: { r: 'phong0001', m: 'im' } })).s, 504));
+  await thu('trang web khác không gửi sang được, tin to quá bị từ chối', async () => { assert.strictEqual((await go('/may', { data: { r: '', m: 'x' }, type: 'text/plain' })).s, 403); const n = got.length; await go('/may', { data: { r: '', m: 'x'.repeat(20000) } }).catch(() => {}); assert.strictEqual(got.length, n); });
+  await thu('chỉ đưa ra file trong trang', async () => { await go('/pc/trang', { key: KEY, room: 'phong0001', data: { hash: 'h', files: { '/': { type: 'text/html', data: Buffer.from('<p>xin chào').toString('base64') } } } }); assert.strictEqual((await go('/')).b, '<p>xin chào'); for (const u of ['/khoa.json', '/../khoa.json', '/constructor', '/__proto__']) assert.strictEqual((await go(u)).s, 404); });
+  await thu('dội tin thì bị chặn', async () => assert.ok((await Promise.all(Array.from({ length: 100 }, () => go('/may', { data: { r: 'khong-co-1', m: 'x' } })))).some(x => x.s === 429)));
+  await thu('không ghi nhật ký tin nào', async () => assert.strictEqual(out.trim().split('\n').length, 1, out));
+  q.destroy(); p.kill(); await W(300); for (const f of fs.readdirSync(DATA)) fs.unlinkSync(path.join(DATA, f)); fs.rmdirSync(DATA); console.log(bad ? bad + ' chỗ chưa đạt' : 'đạt hết'); process.exit(bad ? 1 : 0);
+})();
