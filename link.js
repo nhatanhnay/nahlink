@@ -4,6 +4,7 @@
 // Viết cho Node.js 12 trở lên (bản có sẵn trong Ubuntu 22.04), không cần thư viện nào.
 //   node link.js              chạy, nghe ở 127.0.0.1:4875; Caddy hay nginx đứng trước lo https
 //   node link.js --khoa-moi   tạo khóa nối mới và in ra, khóa cũ hết dùng được
+// can-ban-cai: 2      (số BAN nhỏ nhất của cai.sh mà file này cần; tăng lên thì VPS cài bản cũ hơn sẽ không tự cập nhật mà báo cần chạy lại lệnh cài)
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const DATA = process.env.NAH_LINK_DATA || path.join(__dirname, 'data'), PORT = Number(process.env.PORT) || 4875, HOST = process.env.HOST || '127.0.0.1';
 const KEY = path.join(DATA, 'khoa.json'), PAGE = path.join(DATA, 'trang.json');

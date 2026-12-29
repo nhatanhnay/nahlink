@@ -40,14 +40,19 @@ The command leaves it alone, including sites in Docker.
 ### What it adds to the VPS
 
 - `/opt/nah-link` and a `nah-link` service that runs as its own user with no other rights.
+- `nah-link-update`, which checks for a new version every hour.
 - Node.js from the Debian or Ubuntu repository, if it is missing.
 - Caddy from its official repository for https, if port 443 is free. A plain IP uses a 6-day Let's Encrypt certificate that Caddy renews by itself.
 
 ## Update, change the key, remove
 
-- **Update:** run the install command again. The connection code stays the same.
+- **Update:** automatic. Every hour the VPS checks this repo for a new `link.js`, gives it a trial run and only then switches. If the new version is broken, it keeps the old one. The connection code stays the same.
+- **Turn automatic updates off:** replace the address at the end with `--no-update`, or `--update` to turn them on again. While they are off, run the install command again to update.
+- **See what it did:** `journalctl -u nah-link-update`.
 - **Change the key:** replace the address at the end with `--new-key`, then paste the new code into Nah Center.
 - **Remove:** replace the address at the end with `--remove`.
+
+Automatic updates only replace `link.js`, which runs as a user with no other rights. They never run `cai.sh` as root. If a version needs a reinstall, the log says so. Leaving them on means you trust what is published in this repo.
 
 The phone page comes from Nah Center, so it updates together with Nah Center.
 

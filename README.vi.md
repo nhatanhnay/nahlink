@@ -40,14 +40,19 @@ Lệnh trên không đụng vào web đang chạy, kể cả web trong Docker.
 ### Nó thêm gì lên VPS
 
 - `/opt/nah-link` và dịch vụ `nah-link`, chạy bằng người dùng riêng không có quyền gì khác.
+- `nah-link-update`, mỗi giờ xem có bản mới không.
 - Node.js từ kho của Debian hay Ubuntu, nếu chưa có.
 - Caddy từ kho chính thức của nó để có https, nếu cổng 443 còn trống. Địa chỉ IP dùng chứng chỉ 6 ngày của Let's Encrypt, Caddy tự gia hạn.
 
 ## Cập nhật, đổi khóa, gỡ
 
-- **Cập nhật:** chạy lại đúng lệnh cài. Mã nối giữ nguyên.
+- **Cập nhật:** tự động. Mỗi giờ VPS xem repo này có `link.js` mới không, chạy thử, rồi mới thay. Bản mới hỏng thì nó giữ bản cũ. Mã nối giữ nguyên.
+- **Tắt tự cập nhật:** thay địa chỉ ở cuối lệnh bằng `--no-update`, bật lại bằng `--update`. Khi tắt thì muốn cập nhật cứ chạy lại lệnh cài.
+- **Xem đã cập nhật chưa:** `journalctl -u nah-link-update`.
 - **Đổi khóa:** thay địa chỉ ở cuối lệnh bằng `--new-key`, rồi dán mã mới vào Nah Center.
 - **Gỡ:** thay địa chỉ ở cuối lệnh bằng `--remove`.
+
+Tự cập nhật chỉ thay `link.js`, file chạy bằng người dùng không có quyền gì khác. Nó không tự chạy `cai.sh` bằng quyền root; bản nào cần cài lại thì nhật ký sẽ ghi. Bật tự cập nhật nghĩa là bạn tin những gì được đưa lên repo này.
 
 Trang trên điện thoại do Nah Center đưa lên, nên cập nhật Nah Center là trang mới theo.
 

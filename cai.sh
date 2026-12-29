@@ -3,6 +3,7 @@
 #   sudo bash cai.sh link.tenmien.com      có tên miền (hoặc tên miền phụ) đã trỏ về VPS
 #   sudo bash cai.sh 203.0.113.5           không có tên miền, dùng thẳng địa chỉ IP
 #   sudo bash cai.sh --new-key             đổi khóa nối, máy tính phải nối lại (cũng là --khoa-moi)
+#   sudo bash cai.sh --no-update           thôi tự cập nhật; --update để bật lại
 #   sudo bash cai.sh --remove              gỡ Nah Link (cũng là --go)
 # Thêm --vi ở đầu thì in bằng tiếng Việt, không thì tiếng Anh.
 # Trang web nào đang chạy sẵn thì để yên. Nó chỉ giữ cổng 80 thì Nah Link dùng riêng cổng 443; nó giữ cả 443 thì chỉ in ra đoạn cần thêm vào đó, không tự sửa.
@@ -10,7 +11,8 @@ set -euo pipefail
 # bọc trong một hàm: tải chưa đủ file thì không chạy dòng nào, và lệnh con không đọc nhầm phần còn lại của script
 main() {
 SRC=${NAH_LINK_SRC:-https://raw.githubusercontent.com/nhatanhnay/nahlink/main}
-APP=/opt/nah-link; DATA=/var/lib/nah-link; UNIT=/etc/systemd/system/nah-link.service; CADDY=/etc/caddy/Caddyfile; MARK='# nah-link: file này do cai.sh ghi'; PORT=4875
+BAN=2      # tăng khi link.js mới cần cai.sh mới, xem dòng can-ban-cai ở đầu link.js
+APP=/opt/nah-link; DATA=/var/lib/nah-link; UNIT=/etc/systemd/system/nah-link.service; UP=/etc/systemd/system/nah-link-update; CADDY=/etc/caddy/Caddyfile; MARK='# nah-link: file này do cai.sh ghi'; PORT=4875
 VI=0; if [ "${1:-}" = --vi ]; then VI=1; shift; fi
 # noi "câu tiếng Việt" "English sentence"
 chon() { if [ $VI = 1 ]; then printf '%s\n' "$1"; else printf '%s\n' "${2-$1}"; fi; }; noi() { chon "$@"; }; thoi() { chon "Dừng: $1" "Stopped: $2" >&2; exit 1; }
@@ -19,7 +21,7 @@ case "${1:-}" in --new-key) set -- --khoa-moi;; --remove) set -- --go;; esac
 cua_minh() { [ -f "$CADDY" ] && grep -qF "$MARK" "$CADDY"; }
 
 if [ "${1:-}" = --go ]; then
-  systemctl disable --now nah-link 2>/dev/null || true; rm -f "$UNIT"; systemctl daemon-reload; rm -rf /opt/nah-link /var/lib/nah-link; if id nah-link >/dev/null 2>&1; then userdel nah-link 2>/dev/null || { sleep 1; userdel nah-link 2>/dev/null || true; }; fi
+  systemctl disable --now nah-link-update.timer 2>/dev/null || true; systemctl disable --now nah-link 2>/dev/null || true; rm -f "$UNIT" "$UP.service" "$UP.timer"; systemctl daemon-reload; rm -rf /opt/nah-link /var/lib/nah-link; if id nah-link >/dev/null 2>&1; then userdel nah-link 2>/dev/null || { sleep 1; userdel nah-link 2>/dev/null || true; }; fi
   if cua_minh; then systemctl disable --now caddy 2>/dev/null || true; rm -f "$CADDY"; noi 'Đã tắt Caddy vì nó chỉ phục vụ Nah Link. Muốn gỡ hẳn: sudo apt remove caddy' 'Caddy was only serving Nah Link, so it is now off. To remove it too: sudo apt remove caddy'; fi
   noi 'Đã gỡ Nah Link.' 'Nah Link is removed.'; exit 0
 fi
@@ -27,6 +29,12 @@ khoa_moi() { (cd / && runuser -u nah-link -- env NAH_LINK_DATA="$DATA" /usr/bin/
 if [ "${1:-}" = --khoa-moi ]; then
   [ -f "$APP/dia-chi" ] || thoi 'chưa cài Nah Link.' 'Nah Link is not installed.'; K=$(khoa_moi); systemctl restart nah-link; noi 'Mã nối mới, dán vào Nah Center. Mã cũ hết dùng được:' 'New connection code, paste it into Nah Center. The old one no longer works:'; noi ''; noi "  https://$(cat "$APP/dia-chi")#$K"; exit 0
 fi
+
+case "${1:-}" in --no-update|--update)
+  [ -f "$UP.timer" ] || thoi 'chưa có phần tự cập nhật. Chạy lại lệnh cài trước.' 'automatic updates are not installed. Run the install command first.'
+  if [ "$1" = --no-update ]; then : > "$APP/khong-cap-nhat"; systemctl disable --now nah-link-update.timer >/dev/null 2>&1; noi 'Đã tắt tự cập nhật.' 'Automatic updates are off.'
+  else rm -f "$APP/khong-cap-nhat"; systemctl enable --now nah-link-update.timer >/dev/null 2>&1; noi 'Đã bật tự cập nhật.' 'Automatic updates are on.'; fi; exit 0;;
+esac
 
 A=${1:-}; IP=0
 if [[ $A =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then IP=1; elif ! [[ $A =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then thoi 'thiếu địa chỉ. Ghi thêm ở cuối lệnh tên miền đã trỏ về VPS, hoặc IP của VPS, ví dụ 203.0.113.5' 'no address. End the command with a domain that points to this VPS, or with its IP, for example 203.0.113.5'; fi
@@ -68,7 +76,60 @@ U
 K=; if [ ! -f "$DATA/khoa.json" ] || [ -f "$APP/chua-in" ]; then : > "$APP/chua-in"; K=$(khoa_moi); fi
 systemctl daemon-reload; systemctl enable nah-link >/dev/null 2>&1; systemctl restart nah-link
 
-# 3. https
+# 3. Tự cập nhật: mỗi giờ xem link.js trên GitHub có đổi không. Chỉ thay file này, vốn chạy bằng người dùng nah-link; không bao giờ tự chạy cai.sh.
+echo $BAN > "$APP/ban-cai"
+cat > "$APP/cap-nhat.sh" <<'U'
+#!/usr/bin/env bash
+# do cai.sh ghi. Xem nhật ký: journalctl -u nah-link-update
+set -uo pipefail
+SRC=${NAH_LINK_SRC:-https://raw.githubusercontent.com/nhatanhnay/nahlink/main}; APP=/opt/nah-link; T=$(mktemp -d); chmod 755 "$T"; trap 'rm -rf "$T"' EXIT; NEW=$T/link.js
+thu() { curl -s --noproxy '*' -m 3 -H 'X-Room: thu-cap-nhat' "http://127.0.0.1:$1/pc/nghe" | grep -q '"nahLink":true'; }      # chưa đưa khóa thì đúng ra phải bị từ chối bằng câu này
+doi() { local i; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5; thu "$1" && return 0; done; return 1; }
+bo() { sha256sum < "$NEW" > "$APP/ban-hong"; echo "$1"; exit 0; }
+if [ -d "$SRC" ]; then cp "$SRC/link.js" "$NEW"; else curl -fsSL --proto '=https' -m 30 --retry 2 "$SRC/link.js" -o "$NEW"; fi || { echo 'Chưa tải được, lần sau thử lại. / Could not download, will try again.'; exit 0; }
+cmp -s "$NEW" "$APP/link.js" && exit 0
+[ "$(sha256sum < "$NEW")" = "$(cat "$APP/ban-hong" 2>/dev/null)" ] && exit 0      # bản này đã thử và hỏng, đợi bản khác
+CAN=$(sed -n 's/^\/\/ can-ban-cai: \([0-9][0-9]*\).*/\1/p' "$NEW" | head -1)
+[ -n "$CAN" ] || bo 'File tải về không phải Nah Link, giữ bản đang chạy. / The download is not Nah Link, keeping the current version.'
+[ "$CAN" -le "$(cat "$APP/ban-cai")" ] || { echo 'Bản mới cần chạy lại lệnh cài, xem README của nahlink. / The new version needs the install command to be run again, see the nahlink README.'; exit 0; }
+# chạy thử bản mới bằng người dùng nah-link, ở cổng khác, với dữ liệu trống
+chmod 644 "$NEW"; install -d -o nah-link -g nah-link "$T/d"; P=$((20000 + RANDOM % 20000)); cd /
+runuser -u nah-link -- env PORT=$P NAH_LINK_DATA="$T/d" /usr/bin/node "$NEW" >/dev/null 2>&1 & K=$!; doi $P; OK=$?; pkill -u nah-link -f "$NEW"; wait $K 2>/dev/null
+[ $OK = 0 ] || bo 'Bản mới chạy thử không được, giữ bản đang chạy. / The new version failed its trial run, keeping the current one.'
+cp "$APP/link.js" "$APP/link.js.cu"; install -m 644 "$NEW" "$APP/link.js.moi"; mv "$APP/link.js.moi" "$APP/link.js"; systemctl restart nah-link
+if doi 4875; then rm -f "$APP/ban-hong"; echo 'Đã cập nhật Nah Link. / Nah Link is updated.'; else mv "$APP/link.js.cu" "$APP/link.js"; systemctl restart nah-link; doi 4875; bo 'Bản mới không trả lời, đã quay về bản cũ. / The new version did not answer, went back to the old one.'; fi
+U
+chmod 755 "$APP/cap-nhat.sh"; rm -f "$APP/ban-hong"
+cat > "$UP.service" <<U
+[Unit]
+Description=Nah Link update
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$APP/cap-nhat.sh
+TimeoutStartSec=5min
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=$APP
+U
+cat > "$UP.timer" <<U
+[Unit]
+Description=Nah Link update, every hour
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+U
+systemctl daemon-reload; if [ -f "$APP/khong-cap-nhat" ]; then systemctl disable --now nah-link-update.timer >/dev/null 2>&1 || true; else systemctl enable --now nah-link-update.timer >/dev/null 2>&1; fi
+
+# 4. https
 ai() { ss -ltnpH "sport = :$1" | grep -o 'users:(("[^"]*' | cut -d'"' -f2 | sort -u | tr '\n' ' ' || true; }      # chương trình đang giữ cổng này
 trong() { local b; b=$(ai "$1"); [ -z "$(ss -ltnH "sport = :$1")" ] || { cua_minh && [ "$b" = "caddy " ]; }; }
 if trong 443; then
@@ -113,6 +174,7 @@ else
 
 U
 fi
+[ -f "$APP/khong-cap-nhat" ] || noi 'Mỗi giờ VPS tự xem Nah Link có bản mới không. Không muốn thì chạy lại với --no-update.' 'The VPS checks for a new Nah Link version every hour. To turn that off, run this again with --no-update.'
 noi 'Xong. Nhà cung cấp VPS có tường lửa riêng thì mở cổng 443 ở đó, và cổng 80 nếu còn trống.' 'Done. If your VPS provider has its own firewall, open port 443 there, and port 80 if it is free.'
 if [ -n "$K" ]; then noi 'Mã nối, dán vào Nah Center (Xem trên điện thoại, VPS của tôi). Giữ kín như mật khẩu:' 'Your connection code, paste it into Nah Center (View on your phone, My VPS). Keep it secret like a password:'; noi ''; noi "  https://$A#$K"; rm -f "$APP/chua-in"; else noi 'Mã nối vẫn như cũ. Quên mất thì chạy lại với --new-key.' 'Your connection code has not changed. If you lost it, run this again with --new-key.'; fi
 }
