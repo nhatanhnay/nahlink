@@ -19,7 +19,7 @@ case "${1:-}" in --new-key) set -- --khoa-moi;; --remove) set -- --go;; esac
 cua_minh() { [ -f "$CADDY" ] && grep -qF "$MARK" "$CADDY"; }
 
 if [ "${1:-}" = --go ]; then
-  systemctl disable --now nah-link 2>/dev/null || true; rm -f "$UNIT"; systemctl daemon-reload; rm -rf /opt/nah-link /var/lib/nah-link; if id nah-link >/dev/null 2>&1; then userdel nah-link; fi
+  systemctl disable --now nah-link 2>/dev/null || true; rm -f "$UNIT"; systemctl daemon-reload; rm -rf /opt/nah-link /var/lib/nah-link; if id nah-link >/dev/null 2>&1; then userdel nah-link 2>/dev/null || { sleep 1; userdel nah-link 2>/dev/null || true; }; fi
   if cua_minh; then systemctl disable --now caddy 2>/dev/null || true; rm -f "$CADDY"; noi 'Đã tắt Caddy vì nó chỉ phục vụ Nah Link. Muốn gỡ hẳn: sudo apt remove caddy' 'Caddy was only serving Nah Link, so it is now off. To remove it too: sudo apt remove caddy'; fi
   noi 'Đã gỡ Nah Link.' 'Nah Link is removed.'; exit 0
 fi
@@ -70,7 +70,7 @@ systemctl daemon-reload; systemctl enable nah-link >/dev/null 2>&1; systemctl re
 
 # 3. https
 ban=$(ss -ltnpH '( sport = :80 or sport = :443 )' | grep -o 'users:(("[^"]*' | cut -d'"' -f2 | sort -u | tr '\n' ' ' || true)
-if cua_minh || [ -z "$ban" ]; then
+if [ -z "$ban" ] || { cua_minh && [ "$ban" = "caddy " ]; }; then
   if ! command -v caddy >/dev/null; then
     noi 'Cài Caddy để có https…' 'Installing Caddy for https…'; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl gpg debian-keyring debian-archive-keyring apt-transport-https >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl gpg ca-certificates >/dev/null
     curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
