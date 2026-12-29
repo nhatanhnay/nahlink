@@ -59,10 +59,10 @@ Trang trên điện thoại do Nah Center đưa lên, nên cập nhật Nah Cent
 ## VPS thấy được gì
 
 - **Thấy:** IP của máy tính và điện thoại, lúc nào có nối, cỡ của từng tin.
-- **Không thấy:** tên project, tên phiên, trạng thái, mã ghép. Nah Link cũng không ghi nhật ký và không lưu tin nào.
-- **Giới hạn:** trang web trên điện thoại được tải từ VPS. Ai chiếm được quyền root trên VPS, hoặc có mã nối của bạn, thì có thể thay trang đó bằng trang đọc trộm. Vì vậy chỉ cài lên VPS của chính bạn, và đổi khóa nếu lỡ lộ mã nối.
+- **Không thấy:** tên project, tên phiên, trạng thái, hội thoại, câu lệnh, file, mã ghép. Nah Link cũng không ghi nhật ký và không lưu tin nào.
+- **Giới hạn:** trang web trên điện thoại được tải từ VPS. Ai chiếm được quyền root trên VPS, hoặc có mã nối của bạn, thì có thể thay trang đó bằng trang đọc trộm những gì bạn mở trên điện thoại. Vì vậy chỉ cài lên VPS của chính bạn, và đổi khóa nếu lỡ lộ mã nối.
 
-Từ điện thoại chỉ xem được. Không có lệnh nào để trả lời hay dừng phiên, nên có lộ thì người lạ cũng không điều khiển được gì.
+Điện thoại chỉ đọc được, cho tới khi bạn bật **Cho trả lời và duyệt** cho thiết bị đó trong Nah Center trên máy tính. Bật rồi thì trang bị thay cũng có thể nhắn tin và duyệt lệnh trong phiên của bạn, tức là chạy được lệnh trên máy tính của bạn. Thấy không yên tâm với VPS này thì cứ để tắt, hoặc nối bằng Tailscale, vì khi đó trang đến thẳng từ máy tính của bạn.
 
 Người lạ mở địa chỉ này chỉ thấy ô nhập mã. Mã ghép dài 12 chữ và số, dùng một lần, hết hạn sau 5 phút.
 

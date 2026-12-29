@@ -14,7 +14,7 @@ const write = (f, o) => { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileS
 
 if (process.argv.includes('--khoa-moi')) { const k = crypto.randomBytes(24).toString('hex'); write(KEY, { hash: sha(k) }); console.log(k); process.exit(0); }
 
-const WAIT = Number(process.env.NAH_LINK_WAIT) || 10000, PING = 20000, MAX = 16000, ROOMS = 8, HOLD = 40;      // HOLD: số tin đang đợi trả lời, tính cho mỗi máy tính
+const WAIT = Number(process.env.NAH_LINK_WAIT) || 25000, PING = 20000, MAX = 16000, ROOMS = 8, HOLD = 40;      // HOLD: số tin đang đợi trả lời, tính cho mỗi máy tính
 const HEAD = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Robots-Tag': 'noindex', 'Strict-Transport-Security': 'max-age=31536000',
@@ -45,9 +45,9 @@ async function answer(q, r) {
     if (!post && url === '/pc/nghe') {      // giữ mở, mỗi dòng một tin
       if (room) drop(id, room); if (rooms.size >= ROOMS) return send(r, 409, {});
       r.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
-      const me = { res: r, wait: new Map() }; rooms.set(id, me); me.ping = setInterval(() => r.write('\n'), PING); r.on('close', () => drop(id, me)); r.on('error', () => {}); r.write(JSON.stringify({ nahLink: 1, page: page && page.hash }) + '\n'); return;
+      const me = { res: r, wait: new Map() }; rooms.set(id, me); me.ping = setInterval(() => r.write('\n'), PING); r.on('close', () => drop(id, me)); r.on('error', () => {}); r.write(JSON.stringify({ nahLink: 2, page: page && page.hash }) + '\n'); return;
     }
-    if (post && url === '/pc/dap') { const { i, m } = await body(q, 300000), to = room && room.wait.get(i); if (to) { room.wait.delete(i); send(to, 200, { m }); } return send(r, 200, {}); }
+    if (post && url === '/pc/dap') { const { i, m } = await body(q, 1300000), to = room && room.wait.get(i); if (to) { room.wait.delete(i); send(to, 200, { m }); } return send(r, 200, {}); }
     if (post && url === '/pc/trang') {      // trang cho điện thoại do Nah Center đưa lên, nên cập nhật Nah Center là trang mới theo, và máy tính tắt thì trang vẫn mở được
       const p = await body(q, 1500000); if (!p || typeof p.hash !== 'string' || !p.files || !p.files['/']) return send(r, 400, {}); write(PAGE, p); page = p; return send(r, 200, {});
     }
@@ -63,7 +63,9 @@ async function answer(q, r) {
   if (q.method !== 'GET' && q.method !== 'HEAD') return send(r, 404, {});
   if (!page) { r.writeHead(url === '/' ? 200 : 404, Object.assign({}, HEAD, { 'Content-Type': 'text/plain; charset=utf-8' })); return r.end(url === '/' ? 'Nah Link đang chạy. Nối Nah Center vào đây trước.\nNah Link is running. Connect Nah Center to it first.\n' : ''); }
   const f = Object.prototype.hasOwnProperty.call(page.files, url) && page.files[url]; if (!f) return send(r, 404, {});
-  r.writeHead(200, Object.assign({}, HEAD, { 'Content-Type': f.type, 'Cache-Control': 'no-cache' })); r.end(q.method === 'HEAD' ? undefined : Buffer.from(f.data, 'base64'));
+  // Nah Center ghi kèm trang được phép làm gì (hiện ảnh, chạy file HTML trong khung tách riêng)
+  const csp = typeof f.csp === 'string' && /^[\x20-\x7e]{1,1500}$/.test(f.csp) ? { 'Content-Security-Policy': f.csp } : {};
+  r.writeHead(200, Object.assign({}, HEAD, csp, { 'Content-Type': f.type, 'Cache-Control': 'no-cache' })); r.end(q.method === 'HEAD' ? undefined : Buffer.from(f.data, 'base64'));
 }
 const s = http.createServer((q, r) => { answer(q, r).catch(e => send(r, e.message === '413' ? 413 : 400, {})); });
 s.maxConnections = 500; s.keepAliveTimeout = 65000; s.headersTimeout = 70000;

@@ -59,10 +59,10 @@ The phone page comes from Nah Center, so it updates together with Nah Center.
 ## What the VPS can see
 
 - **It sees:** the IP addresses of your computer and phone, when they connect, and the size of each message.
-- **It doesn't see:** project names, session names, status or pairing codes. Nah Link keeps no log and stores no messages.
-- **The limit:** the phone loads its web page from the VPS. Someone with root on the VPS, or with your connection code, could swap that page for one that spies on you. So install it only on your own VPS, and change the key if the code ever leaks.
+- **It doesn't see:** project names, session names, status, conversations, commands, files or pairing codes. Nah Link keeps no log and stores no messages.
+- **The limit:** the phone loads its web page from the VPS. Someone with root on the VPS, or with your connection code, could swap that page for one that reads what you open on the phone. So install it only on your own VPS, and change the key if the code ever leaks.
 
-The phone can only look. There is no command to answer or stop a session, so even then a stranger could not control anything.
+The phone can only read until you turn on **Let it answer and approve** for that device in Nah Center on your computer. Once it is on, a swapped page could also send messages and approve commands in your sessions, which means running commands on your computer. If that is too much for this VPS, leave it off, or connect with Tailscale, where the page comes straight from your computer.
 
 A stranger who opens the address sees only a box for a pairing code. Pairing codes have 12 letters and digits, work once and expire after 5 minutes.
 
